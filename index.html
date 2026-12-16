@@ -9,15 +9,20 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Meine Pokémon-Sammlung</title>
+<script>try{var t=(JSON.parse(localStorage.getItem('pokemon-sammlung-v1'))||{}).theme;if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
   :root{
     --bg:#f4f5f8;--surface:#ffffff;--surface2:#f8f9fb;--ink:#14161c;--muted:#6b7180;--line:#e6e8ee;
     --accent:#e3350d;--accent-soft:#fdeae5;--blue:#3b6cf6;--blue-soft:#e9effe;--ok:#14a05a;--ok-soft:#e3f6ec;
     --radius:16px;--shadow:0 1px 2px rgba(16,24,40,.04),0 4px 16px rgba(16,24,40,.06);
   }
-  @media (prefers-color-scheme:dark){:root{
+  :root{color-scheme:light}
+  @media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;
     --bg:#0f1115;--surface:#181b22;--surface2:#1f232c;--ink:#eef0f4;--muted:#9aa1ae;--line:#2a2f3a;
     --accent-soft:#3a1b14;--blue-soft:#1c2747;--ok-soft:#123323;--shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.35)}}
+  :root[data-theme=dark]{color-scheme:dark;
+    --bg:#0f1115;--surface:#181b22;--surface2:#1f232c;--ink:#eef0f4;--muted:#9aa1ae;--line:#2a2f3a;
+    --accent-soft:#3a1b14;--blue-soft:#1c2747;--ok-soft:#123323;--shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.35)}
   *{box-sizing:border-box}
   html{scroll-behavior:smooth}
   body{margin:0;font:14.5px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
@@ -204,7 +209,8 @@
   #bulk input::placeholder{color:rgba(255,255,255,.55)}
   #bulk button{background:var(--surface);color:var(--ink)}
   #bulk button.ghost{background:transparent;color:inherit;border-color:rgba(255,255,255,.3)}
-  @media (prefers-color-scheme:dark){#bulk input{background:rgba(0,0,0,.08)}#bulk input::placeholder{color:rgba(0,0,0,.45)}#bulk button.ghost{border-color:rgba(0,0,0,.25)}}
+  @media (prefers-color-scheme:dark){:root:not([data-theme=light]){#bulk input{background:rgba(0,0,0,.08)}#bulk input::placeholder{color:rgba(0,0,0,.45)}#bulk button.ghost{border-color:rgba(0,0,0,.25)}}}
+  :root[data-theme=dark]{#bulk input{background:rgba(0,0,0,.08)}#bulk input::placeholder{color:rgba(0,0,0,.45)}#bulk button.ghost{border-color:rgba(0,0,0,.25)}}
 
   /* Seitenleiste zum Hinzufügen */
   #scrim{position:fixed;inset:0;background:rgba(10,12,18,.4);opacity:0;pointer-events:none;transition:opacity .2s;z-index:40}
@@ -434,6 +440,7 @@
       <hr>
       <button id="btnCheck">🩺 Verbindung prüfen</button>
       <button id="btnOffline">📶 Offline vorbereiten</button>
+      <button id="btnTheme" style="grid-column:1/-1"></button>
       <button id="btnWipe" style="grid-column:1/-1;color:var(--accent)">🗑 App leeren…</button>
     </div>
   </div>
@@ -1010,7 +1017,7 @@ $('fileImport').onchange = async e=>{
   try {
     const d = JSON.parse((await file.text()).replace(/^﻿/, ''));
     if (!d || !(Array.isArray(d) || Array.isArray(d.cards))) throw new Error('Format');
-    const keep = {sort: state.sort, view: state.view};
+    const keep = {sort: state.sort, view: state.view, theme: state.theme};
     state = Object.assign(normalizeState(d), keep);
     migrateFolders();
     state.cards.forEach((c,i)=>{ if (c.order == null) c.order = i; });
@@ -2255,6 +2262,22 @@ $('vDup').addEventListener('click', e=>{
   if (e.target.dataset.zoom) { const c = state.cards.find(x=>x.name === e.target.dataset.n && x.number === e.target.dataset.nr); openLb(e.target.src, c ? `${c.name} · ${c.set} · ${c.number} · ${c.qty}×` : e.target.dataset.n); }
 });
 addEventListener('resize', ()=>{ if (state.tab === 'stat') renderStat(); });
+
+// ---------- Hell / Dunkel ----------
+function applyTheme(){
+  const t = state.theme === 'dark' || state.theme === 'light' ? state.theme : 'auto';
+  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  $('btnTheme').textContent = '🌓 Design: ' + (t === 'dark' ? 'Dunkel' : t === 'light' ? 'Hell' : 'Automatisch (wie das Gerät)');
+  const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme:dark)').matches);
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = dark ? '#0f1115' : '#e3350d';
+}
+$('btnTheme').addEventListener('click', e=>{
+  e.stopPropagation();   // Menü bleibt offen, damit man durchschalten kann
+  state.theme = state.theme === 'dark' ? 'light' : state.theme === 'light' ? 'auto' : 'dark';
+  save(); applyTheme();
+});
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', applyTheme);
+applyTheme();
 
 // ---------- Start ----------
 render();
