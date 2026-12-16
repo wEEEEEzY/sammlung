@@ -394,6 +394,10 @@
   .printopts button{display:flex;flex-direction:column;gap:4px;text-align:left;white-space:normal;padding:14px;border-radius:14px;background:var(--surface2);border:1px solid var(--line);color:var(--ink);font-weight:400}
   .printopts button:hover{border-color:var(--blue)}
   .printopts b{font-size:15px} .printopts span{color:var(--muted);font-size:13px}
+  .paircode{font-size:44px;font-weight:800;letter-spacing:.18em;text-align:center;padding:14px;border-radius:14px;background:var(--surface2);border:1px solid var(--line);font-variant-numeric:tabular-nums;margin:6px 0 10px}
+  .pairmsg{min-height:20px;font-size:13.5px;color:var(--muted)}
+  .pairbar{height:8px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:10px}
+  .pairbar i{display:block;height:100%;width:0;background:var(--blue);transition:width .15s}
   /* Großansicht */
   #lb{position:fixed;inset:0;background:rgba(8,9,12,.86);display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;z-index:60;cursor:zoom-out;padding:20px}
   #lb.open{display:flex}
@@ -440,6 +444,8 @@
       <hr>
       <button id="btnCheck">🩺 Verbindung prüfen</button>
       <button id="btnOffline">📶 Offline vorbereiten</button>
+      <button id="btnSend">📡 An Gerät senden</button>
+      <button id="btnRecv">📥 Von Gerät empfangen</button>
       <button id="btnTheme" style="grid-column:1/-1"></button>
       <button id="btnWipe" style="grid-column:1/-1;color:var(--accent)">🗑 App leeren…</button>
     </div>
@@ -1012,22 +1018,47 @@ $('btnWipe').onclick = ()=>{
   };
 };
 $('btnImport').onclick = ()=>$('fileImport').click();
+function parseBackup(text){
+  const d = JSON.parse(String(text).replace(/^﻿/, ''));
+  if (!d || !(Array.isArray(d) || Array.isArray(d.cards))) throw new Error('Format');
+  return d;
+}
+function applyBackup(d){
+  const keep = {sort: state.sort, view: state.view, theme: state.theme};
+  state = Object.assign(normalizeState(d), keep);
+  migrateFolders();
+  state.cards.forEach((c,i)=>{ if (c.order == null) c.order = i; });
+  if (state.sale) state.sale.active = false;
+  selected.clear();
+  save(); render(); status(`Backup geladen: ${state.cards.length} Einträge.`);
+  if (navigator.onLine && state.cards.some(c=>c.id && !('p7' in c))) updatePrices();
+}
 $('fileImport').onchange = async e=>{
   const file = e.target.files[0]; if (!file) return;
-  try {
-    const d = JSON.parse((await file.text()).replace(/^﻿/, ''));
-    if (!d || !(Array.isArray(d) || Array.isArray(d.cards))) throw new Error('Format');
-    const keep = {sort: state.sort, view: state.view, theme: state.theme};
-    state = Object.assign(normalizeState(d), keep);
-    migrateFolders();
-    state.cards.forEach((c,i)=>{ if (c.order == null) c.order = i; });
-    if (state.sale) state.sale.active = false;
-    selected.clear();
-    save(); render(); status(`Backup geladen: ${state.cards.length} Einträge.`);
-    if (navigator.onLine && state.cards.some(c=>c.id && !('p7' in c))) updatePrices();
-  } catch(err){ status('Diese Datei ist kein gültiges Backup.', true); }
+  try { applyBackup(parseBackup(await file.text())); }
+  catch(err){ status('Diese Datei ist kein gültiges Backup.', true); }
   e.target.value = '';
 };
+// Backup, das von außen kommt (Quick Share / Teilen-Menü / „Öffnen mit“): erst nachfragen, dann laden
+function offerBackup(text, name){
+  let d; try { d = parseBackup(text); } catch(err){ openModal('Datei nicht erkannt', `<p style="margin:0">„${esc(name || 'Die Datei')}“ ist kein gültiges Backup der Sammlung.</p>`, '<button class="primary" data-close="1">OK</button>'); return; }
+  const n = normalizeState(d).cards.length, cur = state.cards.length;
+  if (!cur) { applyBackup(d); return; }
+  openModal('Backup laden?', `<p style="margin:0 0 8px">„${esc(name || 'Backup')}“ enthält <b>${n} ${n === 1 ? 'Karte' : 'Karten'}</b>.</p><p style="margin:0">Das ersetzt die Sammlung auf diesem Gerät (${cur} ${cur === 1 ? 'Karte' : 'Karten'}).</p>`,
+    '<button class="ghost" data-close="1">Abbrechen</button><button class="primary" id="obGo">Laden</button>');
+  $('obGo').onclick = ()=>{ closeModal(); applyBackup(d); };
+}
+async function takeSharedBackup(){
+  if (!/[?&]shared=1/.test(location.search)) return;
+  history.replaceState(null, '', location.pathname);
+  try {
+    const c = await caches.open('sammlung-geteilt'), r = await c.match('shared-backup'); if (!r) return;
+    const name = decodeURIComponent(r.headers.get('X-Name') || 'Backup'), text = await r.text();
+    await c.delete('shared-backup');
+    offerBackup(text, name);
+  } catch(e){}
+}
+if ('launchQueue' in window) launchQueue.setConsumer(async p=>{ try { if (p.files && p.files.length) { const f = await p.files[0].getFile(); offerBackup(await f.text(), f.name); } } catch(e){} });
 
 // ---------- Auswahl & Verschieben ----------
 const selected = new Set();
@@ -2279,8 +2310,101 @@ $('btnTheme').addEventListener('click', e=>{
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', applyTheme);
 applyTheme();
 
+// ---------- Direkte Übertragung von Gerät zu Gerät ----------
+// Die Geräte finden sich über einen Vermittlungsdienst (PeerJS); die Sammlung selbst geht verschlüsselt direkt von Gerät zu Gerät.
+let peer = null;
+function loadPeerLib(){
+  if (window.Peer) return Promise.resolve();
+  const add = src => new Promise((ok, bad)=>{ const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = bad; document.head.appendChild(el); });
+  return add('peerjs.min.js').catch(()=>add('https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js'));
+}
+function stopPeer(){ try { if (peer) peer.destroy(); } catch(e){} peer = null; }
+const peerId = code => 'pkmn-sammlung-' + code;
+const peerErr = e => e && e.type === 'peer-unavailable' ? 'Unter diesem Code wartet kein Gerät. Code prüfen und am anderen Gerät „Von Gerät empfangen“ offen lassen.'
+  : e && (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'socket-closed') ? 'Der Vermittlungsdienst ist gerade nicht erreichbar. Internet prüfen und nochmal versuchen.'
+  : e && e.type === 'browser-incompatible' ? 'Dieser Browser unterstützt die direkte Übertragung nicht.'
+  : 'Verbindung fehlgeschlagen' + (e && e.type ? ' (' + e.type + ')' : '') + '. Sind beide Geräte im selben WLAN?';
+const pairMsg = (t, warn) => { const el = $('pairMsg'); if (el) { el.textContent = t; el.style.color = warn ? 'var(--accent)' : ''; } };
+const pairBar = f => { const el = document.querySelector('.pairbar i'); if (el) el.style.width = Math.round(f * 100) + '%'; };
+$('modal').addEventListener('click', e=>{ if ((e.target.id === 'modal' || e.target.dataset.close) && peer) stopPeer(); });
+
+async function receiveDialog(){
+  if (!navigator.onLine) { status('Für den Verbindungsaufbau brauchst du kurz Internet.', true); return; }
+  openModal('Von Gerät empfangen', `<div class="hint" style="margin:-6px 0 4px">Tippe am anderen Gerät auf Menü → „An Gerät senden“ und gib dort diesen Code ein:</div>
+    <div class="paircode" id="pairCode">· · · · · ·</div><div class="pairmsg" id="pairMsg">Verbindung wird vorbereitet…</div><div class="pairbar"><i></i></div>
+    <div class="hint">Beide Geräte brauchen Internet für den Verbindungsaufbau. Die Sammlung selbst wird direkt und verschlüsselt übertragen.</div>`,
+    '<button class="ghost" data-close="1">Abbrechen</button>');
+  try { await loadPeerLib(); } catch(e){ pairMsg('Die Übertragungsfunktion konnte nicht geladen werden.', true); return; }
+  stopPeer();
+  const start = tries => {
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    peer = new Peer(peerId(code), window.PEER_OPTS || {});
+    peer.on('open', ()=>{ if ($('pairCode')) $('pairCode').textContent = code.slice(0,3) + ' ' + code.slice(3); pairMsg('Warte auf das andere Gerät…'); });
+    peer.on('error', e=>{ if (e.type === 'unavailable-id' && tries < 4) { stopPeer(); start(tries + 1); } else pairMsg(peerErr(e), true); });
+    peer.on('connection', conn=>{
+      let meta = null, parts = [], got = 0;
+      pairMsg('Verbunden. Daten werden empfangen…');
+      conn.on('data', m=>{
+        if (!m || typeof m !== 'object') return;
+        if (m.t === 'meta') { meta = m; parts = []; got = 0; }
+        else if (m.t === 'chunk' && meta) { parts[m.i] = m.d; got += m.d.length; pairBar(Math.min(1, got / (meta.size || 1))); }
+        else if (m.t === 'end' && meta) {
+          const text = parts.join('');
+          try { conn.send({t:'ok', size: text.length}); } catch(e){}
+          setTimeout(()=>{ stopPeer(); closeModal(); offerBackup(text, meta.name || 'Übertragung vom anderen Gerät'); }, 250);
+        }
+      });
+      conn.on('error', ()=>pairMsg('Die Verbindung wurde unterbrochen.', true));
+    });
+  };
+  start(0);
+}
+async function sendDialog(){
+  if (!state.cards.length) { status('Es gibt noch keine Karten zum Senden.', true); return; }
+  if (!navigator.onLine) { status('Für den Verbindungsaufbau brauchst du kurz Internet.', true); return; }
+  openModal('An Gerät senden', `<div class="hint" style="margin:-6px 0 8px">Öffne am anderen Gerät Menü → „Von Gerät empfangen“ und gib den Code ein, der dort steht.</div>
+    <label class="field">Code vom anderen Gerät<input id="pairIn" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="123 456" style="font-size:24px;letter-spacing:.14em;text-align:center"></label>
+    <div class="pairmsg" id="pairMsg">Gesendet werden ${state.cards.length} Karten mit allen Orten, Fotos und Einstellungen.</div><div class="pairbar"><i></i></div>`,
+    '<button class="ghost" data-close="1">Abbrechen</button><button class="primary" id="pairGo">Senden</button>');
+  const go = async ()=>{
+    const code = $('pairIn').value.replace(/\D/g, '');
+    if (code.length !== 6) { pairMsg('Der Code hat 6 Ziffern.', true); return; }
+    $('pairGo').disabled = true; pairMsg('Verbindung wird aufgebaut…');
+    try { await loadPeerLib(); } catch(e){ pairMsg('Die Übertragungsfunktion konnte nicht geladen werden.', true); $('pairGo').disabled = false; return; }
+    stopPeer();
+    peer = new Peer(window.PEER_OPTS || {});
+    const fail = e => { pairMsg(peerErr(e), true); if ($('pairGo')) $('pairGo').disabled = false; stopPeer(); };
+    const giveUp = setTimeout(()=>{ if (peer && $('pairGo') && $('pairGo').disabled && !sent) fail({type:'timeout'}); }, 25000);
+    let sent = false;
+    peer.on('error', e=>{ clearTimeout(giveUp); fail(e); });
+    peer.on('open', ()=>{
+      const conn = peer.connect(peerId(code), {reliable: true, serialization: 'json'});
+      conn.on('error', e=>{ clearTimeout(giveUp); fail(e); });
+      conn.on('data', m=>{ if (m && m.t === 'ok') { clearTimeout(giveUp); stopPeer(); closeModal(); status('Sammlung übertragen. Waren am anderen Gerät schon Karten, dort noch „Laden“ bestätigen.'); } });
+      conn.on('open', async ()=>{
+        sent = true; pairMsg('Verbunden. Daten werden gesendet…');
+        const sale0 = state.sale ? {...state.sale, active: false} : undefined;
+        const text = JSON.stringify({...state, sale: sale0}), SZ = 12000, n = Math.ceil(text.length / SZ);
+        conn.send({t:'meta', name: 'Übertragung vom ' + new Date().toLocaleString('de-DE', {dateStyle:'short', timeStyle:'short'}), size: text.length, n});
+        for (let i = 0; i < n; i++){
+          conn.send({t:'chunk', i, d: text.slice(i * SZ, (i + 1) * SZ)});
+          pairBar((i + 1) / n);
+          const dc = conn.dataChannel;
+          while (dc && dc.bufferedAmount > 1000000) await new Promise(r=>setTimeout(r, 40));
+          if (i % 20 === 19) await new Promise(r=>setTimeout(r, 0));
+        }
+        conn.send({t:'end'}); pairMsg('Gesendet. Warte auf Bestätigung…');
+      });
+    });
+  };
+  $('pairGo').onclick = go; $('pairIn').addEventListener('keydown', e=>{ if (e.key === 'Enter') go(); });
+}
+$('btnRecv').onclick = receiveDialog;
+$('btnSend').onclick = sendDialog;
+
 // ---------- Start ----------
 render();
+takeSharedBackup();
 if (sale().active) enterSale(false);
 const needsMigration = state.cards.some(c=>c.id && !('p7' in c));
 if (navigator.onLine && state.cards.some(c=>c.id) && (needsMigration || !state.lastUpdate || Date.now() - state.lastUpdate > DAY)) updatePrices();

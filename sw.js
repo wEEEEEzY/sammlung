@@ -1,18 +1,33 @@
 // Offline-Unterstützung: App-Dateien und angesehene Kartenbilder bleiben gespeichert.
-const APP = 'sammlung-app-v14';
+const APP = 'sammlung-app-v16';
 const IMG = 'sammlung-bilder-v1';
 const API = 'sammlung-daten-v1';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
+const SHARE = 'sammlung-geteilt';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png', './peerjs.min.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => ![APP, IMG, API].includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => ![APP, IMG, API, SHARE].includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', e => {
   const req = e.request;
+  // Über das Teilen-Menü (z. B. Quick Share) empfangenes Backup: ablegen und die App damit öffnen
+  if (req.method === 'POST' && new URL(req.url).pathname.endsWith('/share-target')) {
+    e.respondWith((async () => {
+      try {
+        const fd = await req.formData(), f = fd.get('backup');
+        if (f && typeof f.text === 'function') {
+          const c = await caches.open(SHARE);
+          await c.put('shared-backup', new Response(await f.text(), {headers: {'X-Name': encodeURIComponent(f.name || 'Backup')}}));
+        }
+      } catch (err) {}
+      return Response.redirect('./?shared=1', 303);
+    })());
+    return;
+  }
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
