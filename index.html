@@ -1367,7 +1367,7 @@ details.manual summary {
 }
 .fstrip {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
   gap: 10px;
 }
 .fbox {
@@ -2358,7 +2358,7 @@ body.stack .fstrip {
   scroll-snap-type: x proximity;
 }
 body.stack .fstrip .fcard {
-  flex: 0 0 205px;
+  flex: 0 0 225px;
   scroll-snap-align: start;
 }
 body.stack .fbox {
@@ -2389,7 +2389,7 @@ body:not(.stack) .addbox #setName {
     scroll-snap-type: x proximity;
   }
   .fstrip .fcard {
-    flex: 0 0 205px;
+    flex: 0 0 225px;
     scroll-snap-align: start;
   }
   .fbox {
@@ -2521,8 +2521,12 @@ body:not(.stack) .addbox .sugwrap {
   margin: 0 0 2px;
 }
 .fcard .finfo {
-  padding-right: 24px;
+  padding-right: 22px;
   min-width: 0;
+}
+.fcard .finfo .fv {
+  white-space: normal;
+  overflow: visible;
 }
 .old .fcard > .fbtns {
   margin-left: 0;
