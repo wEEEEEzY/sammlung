@@ -426,7 +426,6 @@
   }
   @media (max-width:620px){ #vDup .c-set,#vDup .c-nr{display:none} #vDup .sub{display:block} #vDup td.nm{max-width:none;min-width:0} #vDup th,#vDup td{padding:7px 4px} #vDup td img{width:32px} #vDup td.imgcell{width:38px} #vDup table{min-width:0;width:100%} #vDup thead th{white-space:normal;font-size:10px;letter-spacing:0;line-height:1.2} #vDup td.num,#vDup th.num{width:1%} }
   /* Leiste über den Karten (schmale Bildschirme): kompakt halten, damit die Sammlung schnell sichtbar ist */
-  body.stack .side .addbox .hint{display:none}
   body.stack .side .addgrid{grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:10px 16px}
   body.stack .side .addhead{flex-wrap:wrap;margin-bottom:8px}
   body.stack .side .addhead h2{flex:0 1 auto;margin-right:auto}
@@ -448,8 +447,18 @@
     .fbox{padding:12px 14px}
     .stat{padding:10px 14px}
     .stats{margin-bottom:12px}
-    .side .addbox .hint{display:none}
   }
+  /* Vorschläge Kollektion */
+  .sugwrap{flex:1;min-width:0}
+  .addbox .row{position:relative}
+  .sugwrap input{width:100%}
+  body:not(.stack) .addbox .sugwrap{min-width:120px}
+  .sug{position:absolute;left:0;top:calc(100% + 4px);z-index:40;width:100%;max-height:min(50vh,360px);overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:4px}
+  .sugitem{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:8px 10px;color:var(--ink);cursor:pointer;font:inherit;height:auto;line-height:1.3}
+  .sugitem b{display:block;font-size:14px}
+  .sugitem span{display:block;font-size:12px;color:var(--muted);font-weight:400}
+  .sugitem:hover,.sugitem.act{background:var(--blue-soft)}
+  .sugnote{padding:6px 10px;font-size:12px;color:var(--muted)}
   /* Verkaufsordner */
   :root{--sell:#c2410c;--sell-soft:#ffedd5}
   .tile.sell{outline:2px solid var(--sell);outline-offset:-2px}
@@ -592,17 +601,17 @@
           <input id="q" placeholder="z. B. Glurak, Glurak 199, 30C 152 oder 030/198" style="flex:1;min-width:0">
           <button id="btnSearch">Suchen</button>
         </div>
-        <div class="hint">Deutsche oder englische Namen. Nur mit Nummer geht auch: eingeben, was links unten auf der Karte steht.</div>
+        <div class="hint">Deutsch oder Englisch. Auch nur die Nummer links unten auf der Karte.</div>
       </div>
       <div>
         <label class="lbl" for="setName">In einer Kollektion</label>
         <div class="row">
-          <input id="setName" list="setList" placeholder="Kollektion, z. B. 151" style="flex:1;min-width:0" autocomplete="off">
-          <datalist id="setList"></datalist>
+          <div class="sugwrap"><input id="setName" placeholder="Kollektion, z. B. 151" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="setSug" aria-expanded="false">
+          <div id="setSug" class="sug" role="listbox" hidden></div></div>
           <input id="setNum" placeholder="Nr." style="width:64px;flex:none">
           <button id="btnSetSearch">Suchen</button>
         </div>
-        <div class="hint">Beim Tippen erscheinen Vorschläge. Japanische Kollektionen sind mit 🇯🇵 markiert – tippe z. B. „japan“ oder „151“. Ohne Nummer werden alle Karten der Kollektion gezeigt.</div>
+        <div class="hint">Ins Feld tippen: Vorschläge erscheinen darunter. Japanische Kollektionen: „japan“ eintippen. Ohne Nummer kommen alle Karten der Kollektion.</div>
       </div>
     </div>
     <details class="manual">
@@ -1198,7 +1207,7 @@ $('tbody').addEventListener('click', e=>{
 // ---------- Suche nach Kollektion + Nummer ----------
 let setsList = null;
 async function loadSets(){
-  if (setsList) return setsList;
+  if (setsList && setsList.length) return setsList;
   const [de, en, ja] = await Promise.all([tcg('/de/sets').catch(()=>[]), tcg('/en/sets').catch(()=>[]), tcg('/ja/sets').catch(()=>[])]);
   const byId = new Map();
   (en||[]).forEach(x=>byId.set(x.id, {...x, enName: x.name, langs:['en']}));
@@ -1206,7 +1215,7 @@ async function loadSets(){
   // Japanische Kollektionen: eigene Sets mit eigener Nummerierung, mit 🇯🇵 markiert
   const jaSets = (ja||[]).map(x=>({...x, jpName: x.name, name: '🇯🇵 ' + x.name + ' (' + x.id + ')', langs:['ja'], jp:true}));
   setsList = [...byId.values()].reverse().concat(jaSets.reverse());
-  $('setList').innerHTML = setsList.map(x=>`<option value="${esc(x.name)}">${esc([x.jp ? 'Japanisch' : '', x.enName && x.enName!==x.name ? x.enName : '', x.cardCount?.total ? x.cardCount.total + ' Karten' : ''].filter(Boolean).join(' · '))}</option>`).join('');
+  if (!setsList.length) { setsList = null; throw new Error('Kollektionen konnten nicht geladen werden'); }
   return setsList;
 }
 // Zusätzliche Karten aus pokemontcg.io (falls TCGdex bei neuen Sets/Promos noch Lücken hat)
@@ -1257,7 +1266,7 @@ async function setSearch(){
   }
 }
 $('btnSetSearch').onclick = setSearch;
-['setName','setNum'].forEach(id=>$(id).addEventListener('keydown', e=>{ if (e.key==='Enter') setSearch(); }));
+['setName','setNum'].forEach(id=>$(id).addEventListener('keydown', e=>{ if (e.key==='Enter') { hideSug(); setSearch(); } }));
 
 // ---------- Preisliste exportieren ----------
 const VAR = v => v==='reverse' ? 'Reverse Holo' : 'Normal/Holo';
@@ -1516,7 +1525,45 @@ $('btnFilters').onclick = ()=> document.querySelector('.toolbar').classList.togg
 $('btnAdd').onclick = ()=>{ $('addBox').scrollIntoView({behavior:'smooth', block:'start'}); setTimeout(()=>$('q').focus(), 350); };
 new MutationObserver(()=>{ $('resWrap').hidden = !$('results').innerHTML.trim(); }).observe($('results'), {childList:true});
 $('btnCloseRes').onclick = ()=>{ lastResults = []; briefs = []; shown = 0; $('results').innerHTML = ''; };
-$('setName').addEventListener('focus', ()=>loadSets().catch(()=>{}));
+// Vorschläge für Kollektionen: eigene Liste unter dem Feld (die Browser-Vorschläge erscheinen auf Tablets oft nicht)
+let sugItems = [], sugIdx = -1;
+function hideSug(){ $('setSug').hidden = true; $('setName').setAttribute('aria-expanded', 'false'); sugIdx = -1; }
+async function showSug(){
+  const box = $('setSug'), inp = $('setName');
+  let sets;
+  try {
+    if (!setsList) { box.innerHTML = '<div class="sugnote">Kollektionen werden geladen…</div>'; box.hidden = false; }
+    sets = await loadSets();
+  } catch(e){
+    if (document.activeElement === inp) { box.innerHTML = `<div class="sugnote">${navigator.onLine ? 'Kollektionen konnten gerade nicht geladen werden – gleich nochmal ins Feld tippen.' : 'Ohne Internet gibt es keine Vorschläge.'}</div>`; box.hidden = false; }
+    return;
+  }
+  if (document.activeElement !== inp) return;
+  const q = inp.value.trim().toLowerCase();
+  const hay = x => [x.name, x.enName, x.id, x.jpName, x.jp ? 'japanisch japan jp' : ''].filter(Boolean).map(v=>v.toLowerCase());
+  let list = !q ? sets.filter(x=>!x.jp) : sets.filter(x=>hay(x).some(h=>h.includes(q)));
+  if (q) list.sort((a,b)=>(hay(b).some(h=>h.startsWith(q)) - hay(a).some(h=>h.startsWith(q))));
+  sugItems = list.slice(0, 12); sugIdx = -1;
+  box.innerHTML = (q ? '' : '<div class="sugnote">Neueste Kollektionen – oder Namen eintippen</div>') + (sugItems.length
+    ? sugItems.map((x,i)=>`<button type="button" class="sugitem" role="option" data-i="${i}"><b>${esc(x.name)}</b><span>${esc([x.jp ? 'Japanisch' : '', x.enName && x.enName!==x.name ? x.enName : '', x.cardCount?.total ? x.cardCount.total + ' Karten' : ''].filter(Boolean).join(' · '))}</span></button>`).join('')
+      + (list.length > sugItems.length ? `<div class="sugnote">… ${list.length - sugItems.length} weitere – weiter tippen</div>` : '')
+    : '<div class="sugnote">Keine Kollektion mit diesem Namen gefunden.</div>');
+  box.hidden = false; inp.setAttribute('aria-expanded', 'true');
+}
+function pickSug(i){ const x = sugItems[i]; if (!x) return; $('setName').value = x.name; hideSug(); $('setNum').focus(); }
+$('setName').addEventListener('focus', showSug);
+$('setName').addEventListener('input', showSug);
+$('setName').addEventListener('blur', ()=>setTimeout(hideSug, 200));
+$('setSug').addEventListener('pointerdown', e=>{ if (e.target.closest('.sugitem')) e.preventDefault(); });
+$('setSug').addEventListener('click', e=>{ const b = e.target.closest('.sugitem'); if (b) pickSug(Number(b.dataset.i)); });
+$('setName').addEventListener('keydown', e=>{
+  if ($('setSug').hidden || !sugItems.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); sugIdx = (sugIdx + (e.key === 'ArrowDown' ? 1 : -1) + sugItems.length) % sugItems.length;
+    [...$('setSug').querySelectorAll('.sugitem')].forEach((b,i)=>{ b.classList.toggle('act', i === sugIdx); if (i === sugIdx) b.scrollIntoView({block:'nearest'}); });
+  } else if (e.key === 'Enter' && sugIdx >= 0) { e.preventDefault(); e.stopImmediatePropagation(); pickSug(sugIdx); }
+  else if (e.key === 'Escape') hideSug();
+});
 
 // ---------- Aufbewahrung: Ordner, Seiten, Plätze ----------
 const FTYPES = [['Ordner','📒'],['Box','📦'],['Deck','🃏'],['Toploader','🗂️'],['Vitrine','🖼️'],['Sonstiges','📁']];
