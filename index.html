@@ -250,6 +250,10 @@
   .fhead .sp{flex:1}
   .fstrip{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
   .fbox{padding:14px 16px}
+  .fcard.add{white-space:normal;flex-direction:column;gap:2px;text-align:center;min-width:0}
+  .fcard.add span{font-weight:400;font-size:12.5px}
+  .grid > .empty,.s-grid > .s-muted{grid-column:1/-1}
+  body{overflow-x:clip}
   .fcard{padding:10px}
   .fcard{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface2);cursor:pointer;transition:border-color .15s,box-shadow .15s;position:relative;text-align:left}
   .fcard:hover{border-color:color-mix(in srgb,var(--blue) 40%,var(--line))}
@@ -1317,7 +1321,7 @@ $('btnPrint').onclick = ()=>{
 function emptyHtml(){
   return state.cards.length
     ? '<div class="empty"><b>Keine Treffer</b>Filter oder Suchbegriff ändern.</div>'
-    : '<div class="empty"><b>Noch keine Karten</b>Oben rechts auf „＋ Karte hinzufügen“ tippen.</div>';
+    : '<div class="empty"><b>Noch keine Karten</b>Suche unter „Karte hinzufügen“ nach deiner ersten Karte oder lade über das Menü ein Backup.</div>';
 }
 // Kachelansicht: jedes Exemplar ist eine eigene Kachel (3 × Pikachu = 3 Kacheln)
 function copyLoc(x){ const f = x && x.folderId ? folderById(x.folderId) : null; return f ? [f.name, x.page ? 'S. ' + x.page : '', x.slot ? 'Pl. ' + x.slot : ''].filter(Boolean).join(' · ') : ''; }
@@ -1524,7 +1528,7 @@ function renderFolders(){
     card('', '🗃️', 'var(--surface)', 'Alle Karten', 'gesamte Sammlung', all, false) +
     fs.map(f=>card(f.id, folderIcon(f), FCOLORS[(f.color ?? 0) % FCOLORS.length], f.name, [f.type, f.note].filter(Boolean).join(' · '), folderStats(f.id), true)).join('') +
     (none.n && state.folders.length ? card('__none', '❔', 'var(--surface)', 'Ohne Ort', 'noch nicht einsortiert', none, false) : '') +
-    (state.folders.length ? '' : `<button class="fcard add" id="btnNewFolder2">＋ Ersten Ordner anlegen – z. B. „Ordner 1“, „Box Holos“ oder „Deck“</button>`);
+    (state.folders.length ? '' : `<button class="fcard add" id="btnNewFolder2"><b>＋ Ersten Ordner anlegen</b><span>z. B. „Ordner 1“, „Box Holos“ oder „Deck“</span></button>`);
 }
 // ---------- Nicht einsortierte Karten ----------
 function unsortedCopies(){
