@@ -402,6 +402,54 @@
   .edhead img{width:64px;border-radius:6px;flex:none}
   .edhead div{display:flex;flex-direction:column;gap:2px;min-width:0}
   .edhead b{font-size:16px} .edhead .muted{font-size:12.5px}
+  /* Anpassung an Bildschirmgrößen */
+  .stats{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .stat b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stat.slim b{font-size:19px}
+  .stat{min-width:0}
+  .sub{display:none;font-weight:400;color:var(--muted);font-size:12px}
+  @media (max-width:1100px){
+    .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .stat.slim{grid-column:1/-1;display:flex;align-items:baseline;gap:10px;padding:8px 14px;box-shadow:none}
+    .stat.slim b{font-size:14px;margin:0}
+    .stat b{font-size:21px}
+  }
+  @media (max-width:900px){ #vDup .c-loc,#vDup .c-single{display:none} }
+  @media (max-width:760px){
+    .topbar h1{flex:1}
+    .tabs2{order:5;flex:1 1 100%}
+    .tabs2 button{flex:1;padding:7px 6px;font-size:13.5px}
+    .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .tile{min-width:0;padding:8px}
+    .stat small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .vbox{padding:12px}
+  }
+  @media (max-width:620px){ #vDup .c-set,#vDup .c-nr{display:none} #vDup .sub{display:block} #vDup td.nm{max-width:none;min-width:0} #vDup th,#vDup td{padding:7px 4px} #vDup td img{width:32px} #vDup td.imgcell{width:38px} #vDup table{min-width:0;width:100%} #vDup thead th{white-space:normal;font-size:10px;letter-spacing:0;line-height:1.2} #vDup td.num,#vDup th.num{width:1%} }
+  /* Leiste über den Karten (schmale Bildschirme): kompakt halten, damit die Sammlung schnell sichtbar ist */
+  body.stack .side .addbox .hint{display:none}
+  body.stack .side .addgrid{grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:10px 16px}
+  body.stack .side .addhead{flex-wrap:wrap;margin-bottom:8px}
+  body.stack .side .addhead h2{flex:0 1 auto;margin-right:auto}
+  body.stack .side details.manual{margin-top:8px}
+  body.stack .side .surface{padding:12px 14px}
+  body.stack .side{margin-bottom:0}
+  body.stack .fstrip{display:flex;overflow-x:auto;gap:10px;padding-bottom:6px;scrollbar-width:thin;scroll-snap-type:x proximity}
+  body.stack .fstrip .fcard{flex:0 0 205px;scroll-snap-align:start}
+  body.stack .fbox{padding:12px 14px}
+  body.stack .addbox .row{flex-wrap:nowrap}
+  .addbox .row button{flex:none}
+  .addbox .addgrid>div{min-width:0}
+  body:not(.stack) .addbox #q{min-width:150px}
+  body:not(.stack) .addbox #setName{min-width:120px}
+  /* Querformat mit wenig Höhe (Tablet quer, Laptop): Orte als wischbare Leiste, flachere Kacheln */
+  @media (max-height:900px) and (min-width:761px){
+    .fstrip{display:flex;overflow-x:auto;gap:10px;padding-bottom:6px;scrollbar-width:thin;scroll-snap-type:x proximity}
+    .fstrip .fcard{flex:0 0 205px;scroll-snap-align:start}
+    .fbox{padding:12px 14px}
+    .stat{padding:10px 14px}
+    .stats{margin-bottom:12px}
+    .side .addbox .hint{display:none}
+  }
   /* Großansicht */
   #lb{position:fixed;inset:0;background:rgba(8,9,12,.86);display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;z-index:60;cursor:zoom-out;padding:20px}
   #lb.open{display:flex}
@@ -412,7 +460,7 @@
   footer{max-width:1920px;margin:0 auto;padding:4px 20px 90px;color:var(--muted);font-size:12px}
   @media (max-width:640px){
     main{padding:12px}.topbar .in{padding:10px 12px;gap:8px}.topbar h1{font-size:15px}
-    .stats{grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+    .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
     .stat{padding:10px 12px;border-radius:12px}.stat b{font-size:18px}.stat span{font-size:11.5px}
     .hide-sm{display:none}.show-sm{display:inline-flex}
     .filters{display:none}
@@ -422,7 +470,7 @@
     #bulk b{flex:1 1 100%}
     #bulk input{flex:1 1 100%;min-width:0}
     #bulk button{flex:1}
-    .grid{grid-template-columns:repeat(2,1fr);gap:10px;padding:10px}
+    .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px}
   }
 </style>
 </head>
@@ -471,7 +519,7 @@
     <div class="stat"><span>Gesamtwert · Ø 30 Tage</span><b id="sTotal30">0,00 €</b></div>
     <div class="stat"><span>Karten</span><b id="sCount">0</b><small id="sDistinct"></small></div>
     <div class="stat"><span>Komplette Sets</span><b id="sSets">0</b><small id="sSetsSub"></small></div>
-    <div class="stat"><span>Preise aktualisiert</span><b id="sUpdated">–</b></div>
+    <div class="stat slim"><span>Preise aktualisiert</span><b id="sUpdated">–</b></div>
   </section>
   <div class="layout" id="vColl">
   <div class="content">
@@ -535,7 +583,7 @@
       <div>
         <label class="lbl" for="q">Nach Name oder Nummer</label>
         <div class="row">
-          <input id="q" placeholder="z. B. Glurak, Glurak 199, 30C 152 oder 030/198" style="flex:1;min-width:180px">
+          <input id="q" placeholder="z. B. Glurak, Glurak 199, 30C 152 oder 030/198" style="flex:1;min-width:0">
           <button id="btnSearch">Suchen</button>
         </div>
         <div class="hint">Deutsche oder englische Namen. Nur mit Nummer geht auch: eingeben, was links unten auf der Karte steht.</div>
@@ -543,9 +591,9 @@
       <div>
         <label class="lbl" for="setName">In einer Kollektion</label>
         <div class="row">
-          <input id="setName" list="setList" placeholder="Kollektion, z. B. 151" style="flex:1;min-width:150px" autocomplete="off">
+          <input id="setName" list="setList" placeholder="Kollektion, z. B. 151" style="flex:1;min-width:0" autocomplete="off">
           <datalist id="setList"></datalist>
-          <input id="setNum" placeholder="Nr." style="width:80px">
+          <input id="setNum" placeholder="Nr." style="width:64px;flex:none">
           <button id="btnSetSearch">Suchen</button>
         </div>
         <div class="hint">Beim Tippen erscheinen Vorschläge. Japanische Kollektionen sind mit 🇯🇵 markiert – tippe z. B. „japan“ oder „151“. Ohne Nummer werden alle Karten der Kollektion gezeigt.</div>
@@ -2205,9 +2253,9 @@ function renderDup(){
   const rows = state.cards.filter(c => (Number(c.qty) || 0) > 1).map(c => ({c, extra: c.qty - 1, v: (eff(c, 'p7') || 0) * (c.qty - 1)})).sort((a,b)=> b.v - a.v || b.extra - a.extra);
   const n = rows.reduce((s,r)=>s + r.extra, 0), v = rows.reduce((s,r)=>s + r.v, 0);
   $('vDup').innerHTML = `<div class="vhead"><h2>Doppelte</h2><span class="muted">${rows.length ? `${n} doppelte Exemplare bei ${rows.length} ${rows.length === 1 ? 'Karte' : 'Karten'} · Wert ${eur.format(v)} (Ø 7 Tage)` : ''}</span></div>
-    ${rows.length ? `<div class="tablewrap"><table><thead><tr><th></th><th>Karte</th><th>Kollektion</th><th>Nr.</th><th class="num">Anzahl</th><th class="num">Doppelt</th><th class="num">Ø 7 T. einzeln</th><th class="num">Wert der Doppelten</th><th>Orte</th></tr></thead><tbody>
-      ${rows.map(r=>`<tr><td class="imgcell">${imgTag(r.c.image, r.c.name, r.c.set, r.c.number, 'class="zoom" data-zoom="1"')}</td><td class="nm"><button class="linkbtn" data-goto="${esc(r.c.uid)}">${esc(r.c.name)}</button></td><td class="wrap">${esc(r.c.set)}</td><td>${esc(r.c.number)}</td>
-        <td class="num">${r.c.qty}</td><td class="num"><b>${r.extra}</b></td><td class="num">${pf(eff(r.c, 'p7'))}</td><td class="num"><b>${eur.format(r.v)}</b></td><td class="wrap" style="max-width:320px">${esc(locText(r.c) || '–')}</td></tr>`).join('')}
+    ${rows.length ? `<div class="tablewrap"><table><thead><tr><th></th><th>Karte</th><th class="c-set">Kollektion</th><th class="c-nr">Nr.</th><th class="num">Anzahl</th><th class="num">Doppelt</th><th class="num c-single">Ø 7 T. einzeln</th><th class="num" title="Wert der doppelten Exemplare">Wert doppelt</th><th class="c-loc">Orte</th></tr></thead><tbody>
+      ${rows.map(r=>`<tr><td class="imgcell">${imgTag(r.c.image, r.c.name, r.c.set, r.c.number, 'class="zoom" data-zoom="1"')}</td><td class="nm"><button class="linkbtn" data-goto="${esc(r.c.uid)}">${esc(r.c.name)}</button><span class="sub">${esc(r.c.set)} · ${esc(r.c.number)}</span></td><td class="wrap c-set">${esc(r.c.set)}</td><td class="c-nr">${esc(r.c.number)}</td>
+        <td class="num">${r.c.qty}</td><td class="num"><b>${r.extra}</b></td><td class="num c-single">${pf(eff(r.c, 'p7'))}</td><td class="num"><b>${eur.format(r.v)}</b></td><td class="wrap c-loc" style="max-width:320px">${esc(locText(r.c) || '–')}</td></tr>`).join('')}
       </tbody></table></div><div class="hint" style="padding:0 2px 4px">Als „doppelt“ zählt jedes Exemplar über das erste hinaus. Ein Tipp auf den Namen zeigt die Karte in der Sammlung.</div>`
     : '<div class="empty"><b>Keine doppelten Karten</b>Sobald du von einer Karte mehr als ein Exemplar hast, erscheint sie hier.</div>'}`;
 }
