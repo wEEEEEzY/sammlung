@@ -2509,6 +2509,33 @@ body:not(.stack) .addbox .sugwrap {
   font-size: 12px;
   color: var(--muted);
 }
+.fcard .fbtns {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  display: flex;
+  flex-direction: column;
+}
+.fcard .fbtns .icon {
+  position: static;
+  margin: 0 0 2px;
+}
+.fcard .finfo {
+  padding-right: 24px;
+  min-width: 0;
+}
+.old .fcard > .fbtns {
+  margin-left: 0;
+}
+.sellbtn.part {
+  filter: none;
+  opacity: .8;
+  border-style: dashed;
+  border-color: var(--sell);
+}
+.fcard.hassell {
+  box-shadow: inset 0 -3px 0 var(--sell);
+}
 :root {
   --sell:#c2410c;
   --sell-soft:#ffedd5;
@@ -4688,7 +4715,7 @@ function migrateFolders() {
 migrateFolders();
 save();
 function folderStats(fid) {
-  let n = 0, v7 = 0;
+  let n = 0, v7 = 0, sell = 0;
   const pages = [];
   for (const c of state.cards) {
     const p = eff(c, "p7") || 0;
@@ -4697,11 +4724,12 @@ function folderStats(fid) {
       if (ok) {
         n++;
         v7 += p;
+        if (x.sell) sell++;
         if (x.page) pages.push(Number(x.page));
       }
     }
   }
-  return { n, v7, minP: pages.length ? Math.min(...pages) : null, maxP: pages.length ? Math.max(...pages) : null };
+  return { n, v7, sell, minP: pages.length ? Math.min(...pages) : null, maxP: pages.length ? Math.max(...pages) : null };
 }
 function fillFolderSelects() {
   const fs = [...state.folders].sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
@@ -4730,13 +4758,13 @@ function renderFolders() {
   const all = folderStats("");
   $("fSummary").textContent = state.folders.length ? `${state.folders.length} ${state.folders.length === 1 ? "Ort" : "Orte"}` : "";
   const card = (fid, icon, color, title, sub, st, edit) => `
-    <div class="fcard${ff === fid ? " on" : ""}" data-fid="${esc(fid)}"${fid ? ` data-drop-fid="${esc(fid)}"` : ""} role="button" tabindex="0">
+    <div class="fcard${ff === fid ? " on" : ""}${edit && st.sell ? " hassell" : ""}" data-fid="${esc(fid)}"${fid ? ` data-drop-fid="${esc(fid)}"` : ""} role="button" tabindex="0">
       <div class="ficon" style="background:${color}">${icon}</div>
       <div class="finfo"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}
         <span><span class="fv">${st.n} ${st.n === 1 ? "Karte" : "Karten"} · ${eur.format(st.v7)}</span></span>
         ${st.minP && edit ? `<span>Seiten ${st.minP}${st.maxP !== st.minP ? "–" + st.maxP : ""}</span>` : ""}
       </div>
-      ${edit ? `<button class="icon" data-fedit="${esc(fid)}" title="Bearbeiten">✎</button>` : ""}
+      ${edit ? `<span class="fbtns"><button class="icon" data-fedit="${esc(fid)}" title="Bearbeiten">✎</button>${st.n ? `<button class="icon sellbtn${st.sell === st.n ? " on" : st.sell ? " part" : ""}" data-fsell="${esc(fid)}" aria-pressed="${st.sell === st.n ? "true" : "false"}" title="${st.sell === st.n ? "Ganzen Ordner aus dem Verkaufsordner nehmen" : st.sell ? `${st.sell} von ${st.n} im Verkaufsordner – tippen: alle hineinlegen` : "Ganzen Ordner in den Verkaufsordner legen"}">🏷️</button>` : ""}</span>` : ""}
     </div>`;
   const fs = [...state.folders].sort((a, b) => a.name.localeCompare(b.name, "de", { numeric: true }));
   const none = folderStats("__none");
@@ -4837,6 +4865,22 @@ $("folderStrip").addEventListener("click", (e) => {
   const ed = e.target.closest("[data-fedit]");
   if (ed) {
     folderDialog(state.folders.find((f) => f.id === ed.dataset.fedit));
+    return;
+  }
+  const fsb = e.target.closest("[data-fsell]");
+  if (fsb) {
+    const fid = fsb.dataset.fsell, st = folderStats(fid), on = st.sell < st.n, f = folderById(fid);
+    state.cards.forEach((c) => {
+      const cs = copiesOf(c, true);
+      if (!cs.some((x) => x.folderId === fid)) return;
+      cs.forEach((x) => {
+        if (x.folderId === fid) x.sell = on;
+      });
+      setCopies(c, cs);
+    });
+    save();
+    render();
+    status(on ? `„${f ? f.name : "Ordner"}“: ${st.n} ${st.n === 1 ? "Karte" : "Karten"} in den Verkaufsordner gelegt.` : `„${f ? f.name : "Ordner"}“: ${st.n} ${st.n === 1 ? "Karte" : "Karten"} aus dem Verkaufsordner genommen.`);
     return;
   }
   const fc = e.target.closest(".fcard[data-fid]");
