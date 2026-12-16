@@ -450,6 +450,12 @@
     .stats{margin-bottom:12px}
     .side .addbox .hint{display:none}
   }
+  /* Verkaufsordner */
+  :root{--sell:#c2410c;--sell-soft:#ffedd5}
+  .tile.sell{outline:2px solid var(--sell);outline-offset:-2px}
+  .tile .sellb{position:absolute;left:7px;bottom:7px;background:var(--sell);color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700}
+  .sellbtn{filter:grayscale(1);opacity:.55}
+  .sellbtn.on{filter:none;opacity:1;background:var(--sell-soft);border-color:var(--sell)}
   /* Großansicht */
   #lb{position:fixed;inset:0;background:rgba(8,9,12,.86);display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;z-index:60;cursor:zoom-out;padding:20px}
   #lb.open{display:flex}
@@ -963,7 +969,7 @@ function render(){
   fillFolderSelects();
   const f = $('filter').value.trim().toLowerCase();
   const fs = $('fSet').value, fl = $('fLang').value, fc = $('fCond').value, ff = $('fFolder').value;
-  let list = state.cards.filter(c => (!f || (c.name+' '+c.set+' '+c.number+' '+locText(c)+' '+(c.note||'')).toLowerCase().includes(f)) && (!ff || (ff==='__none' ? !folderOf(c) : copiesOf(c, true).some(x=>x.folderId===ff)))
+  let list = state.cards.filter(c => (!f || (c.name+' '+c.set+' '+c.number+' '+locText(c)+' '+(c.note||'')).toLowerCase().includes(f)) && (!ff || (ff==='__sell' ? copiesOf(c, true).some(x=>x.sell) : ff==='__none' ? !folderOf(c) : copiesOf(c, true).some(x=>x.folderId===ff)))
     && (!fs || c.set===fs) && (!fl || c.lang===fl) && (!fc || c.cond===fc));
   const {key, dir} = state.sort;
   list.sort((a,b)=>{
@@ -992,7 +998,7 @@ function render(){
       <td class="num">${pf(c.p7)}</td><td class="num">${pf(c.p30)}</td>
       <td class="num"><input class="mp" data-f="manualPrice" placeholder="–" value="${c.manualPrice!=null?esc(String(c.manualPrice).replace('.',',')):''}"></td>
       <td class="num"><b>${eff(c,'p7')!=null?eur.format(val(c,'p7')):'–'}</b></td><td class="num"><b>${eff(c,'p30')!=null?eur.format(val(c,'p30')):'–'}</b></td>
-      <td style="white-space:nowrap">${state.sort.key==='order'?`<button class="icon" data-mv="-1" title="Nach oben">↑</button><button class="icon" data-mv="1" title="Nach unten">↓</button>`:''}<button class="icon" data-edit="1" title="Bearbeiten">✎</button><button class="icon del" data-del="1" title="Entfernen">✕</button></td></tr>`;
+      <td style="white-space:nowrap">${state.sort.key==='order'?`<button class="icon" data-mv="-1" title="Nach oben">↑</button><button class="icon" data-mv="1" title="Nach unten">↓</button>`:''}<button class="icon sellbtn${(k=>k>0?' on':'')(sellCount(c))}" data-sell="1" title="${sellCount(c)>0?`Im Verkaufsordner (${sellCount(c)} von ${Number(c.qty)||0}) – tippen zum Herausnehmen`:'In den Verkaufsordner legen'}">🏷️</button><button class="icon" data-edit="1" title="Bearbeiten">✎</button><button class="icon del" data-del="1" title="Entfernen">✕</button></td></tr>`;
   }).join('') : `<tr><td colspan="16">${emptyHtml()}</td></tr>`;
   renderGrid(list);
   renderFolders();
@@ -1283,7 +1289,7 @@ function printBinder(){
   const ff = $('fFolder').value, groups = new Map();
   for (const c of currentList) for (const x of copiesOf(c)){
     const fid = x.folderId && folderById(x.folderId) ? x.folderId : '__none';
-    if (ff && ff !== fid) continue;
+    if (ff && (ff==='__sell' ? !x.sell : ff !== fid)) continue;
     if (!groups.has(fid)) groups.set(fid, []);
     groups.get(fid).push({c, x});
   }
@@ -1356,7 +1362,7 @@ function printList(){
   const ff = $('fFolder').value, groups = new Map();
   for (const c of currentList) for (const x of copiesOf(c)){
     const fid = x.folderId && folderById(x.folderId) ? x.folderId : '__none';
-    if (ff && ff !== fid) continue;
+    if (ff && (ff==='__sell' ? !x.sell : ff !== fid)) continue;
     if (!groups.has(fid)) groups.set(fid, []);
     groups.get(fid).push({c, x});
   }
@@ -1423,7 +1429,7 @@ function gridTiles(list){
     cs.forEach((x,i)=>{
       if (i >= Math.max(n, 1)) return;
       const located = x.folderId && folderById(x.folderId);
-      if (ff && (ff==='__none' ? located : x.folderId !== ff)) return; // bei Ordner-Filter nur Exemplare aus diesem Ordner
+      if (ff && (ff==='__sell' ? !x.sell : ff==='__none' ? located : x.folderId !== ff)) return; // bei Ordner-Filter nur Exemplare aus diesem Ordner
       tiles.push({c, x, i, n});
     });
   }
@@ -1439,12 +1445,13 @@ function renderGrid(list){
   $('grid').innerHTML = tiles.length ? tiles.map(({c, x, i, n})=>{
     const f = x.folderId && folderById(x.folderId);
     return `
-    <div class="tile${selected.has(c.uid)?' sel':''}" data-uid="${esc(c.uid)}" data-copy="${i}">
+    <div class="tile${selected.has(c.uid)?' sel':''}${x.sell?' sell':''}" data-uid="${esc(c.uid)}" data-copy="${i}">
       <div class="pic">
         ${imgTag(c.image, c.name, c.set, c.number, 'class="zoom" data-zoom-card="1"')}
         <input type="checkbox" data-sel="1" title="Karte auswählen (alle Exemplare)"${selected.has(c.uid)?' checked':''}>
         ${n>1?`<span class="qtyb" title="Exemplar ${i+1} von ${n}">${i+1}/${n}</span>`:n===0?`<span class="qtyb">0×</span>`:''}
         <button class="photo" data-photo="1" title="Eigenes Foto">📷</button>
+        ${x.sell?'<span class="sellb">Verkauf</span>':''}
       </div>
       <div class="t">${c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener" title="Auf Cardmarket suchen">${esc(c.name)}</a>`:esc(c.name)}</div>
       <div class="s">${esc(c.set)} · ${esc(c.number)}${c.variant==='reverse'?' · Reverse':''}</div>
@@ -1454,7 +1461,7 @@ function renderGrid(list){
         <div><span>Ø 30 Tage</span><b>${pf(eff(c,'p30'))}</b></div>`}
       </div>
       <div class="ctr">
-        <span><button class="icon dup" data-dup="1" title="Noch ein Exemplar hinzufügen">＋1</button><button class="icon" data-edit="1" title="Karte bearbeiten: Zustand, Sprache, eigener Preis …">✎</button></span>
+        <span><button class="icon dup" data-dup="1" title="Noch ein Exemplar hinzufügen">＋1</button><button class="icon" data-edit="1" title="Karte bearbeiten: Zustand, Sprache, eigener Preis …">✎</button><button class="icon sellbtn${x.sell?' on':''}" data-sell="1" aria-pressed="${x.sell?'true':'false'}" title="${x.sell?'Aus dem Verkaufsordner nehmen':'In den Verkaufsordner legen'}">🏷️</button></span>
         <span>${state.sort.key==='order'?`<button class="icon" data-mv="-1" title="Nach vorn">←</button><button class="icon" data-mv="1" title="Nach hinten">→</button>`:''}<button class="icon del" data-del="1" title="${n>1?'Dieses Exemplar entfernen':'Karte entfernen'}">✕</button></span>
       </div>
     </div>`;
@@ -1473,6 +1480,7 @@ $('grid').addEventListener('click', e=>{
   if (t.dataset.zoomCard) { openLb(t.src, `${c.name} · ${c.set} · ${c.number}${n>1?` · Exemplar ${i+1}/${n}`:''} · Ø7 ${pf(eff(c,'p7'))} · Ø30 ${pf(eff(c,'p30'))}`); return; }
   if (t.dataset.photo) { photoFor = c.uid; $('photoInput').click(); return; }
   if (t.dataset.edit) { editDialog(c.uid); return; }
+  if (t.dataset.sell) { toggleSell(c, i); return; }
   if (t.closest('[data-loc]')) { locationDialog([c.uid], null, i); return; }
   if (t.dataset.sel) { t.checked ? selected.add(c.uid) : selected.delete(c.uid); updateBulk(); return; }
   if (t.dataset.dup) {
@@ -1519,16 +1527,26 @@ function copiesOf(c, all){
   const n = all ? Math.max(1, Number(c.qty)||1) : Number(c.qty)||0;
   const out = [];
   for (let i = 0; i < Math.max(n, all ? 1 : 0); i++){
-    if (i === 0) out.push({folderId: c.folderId||null, page: c.page||null, slot: c.slot||null});
-    else { const m = (c.more||[])[i-1]; out.push(m ? {folderId: m.folderId||null, page: m.page||null, slot: m.slot||null} : {folderId: c.folderId||null, page: null, slot: null}); }
+    if (i === 0) out.push({folderId: c.folderId||null, page: c.page||null, slot: c.slot||null, sell: !!c.sell});
+    else { const m = (c.more||[])[i-1]; out.push(m ? {folderId: m.folderId||null, page: m.page||null, slot: m.slot||null, sell: !!m.sell} : {folderId: c.folderId||null, page: null, slot: null, sell: false}); }
   }
   return out;
 }
 function setCopies(c, arr){
-  const clean = x => ({folderId: x.folderId||null, page: x.folderId ? (x.page||null) : null, slot: x.folderId ? (x.slot||null) : null});
+  // Verkaufs-Markierung bleibt am Exemplar, auch wenn nur der Ort neu gesetzt wird
+  const prev = copiesOf(c, true);
+  const clean = (x, i) => { const o = {folderId: x.folderId||null, page: x.folderId ? (x.page||null) : null, slot: x.folderId ? (x.slot||null) : null}; if (x.sell !== undefined ? x.sell : (prev[i] && prev[i].sell)) o.sell = true; return o; };
   const [a, ...rest] = arr.map(clean);
-  c.folderId = a.folderId; c.page = a.page; c.slot = a.slot;
+  c.folderId = a.folderId; c.page = a.page; c.slot = a.slot; if (a.sell) c.sell = true; else delete c.sell;
   if (rest.length) c.more = rest; else delete c.more;
+}
+const sellCount = c => copiesOf(c).filter(x=>x.sell).length;
+function toggleSell(c, i){
+  // i = Nummer des Exemplars; ohne i: alle Exemplare der Karte (an, wenn noch nicht alle drin sind)
+  const cs = copiesOf(c, true);
+  if (i == null) { const on = !cs.every(x=>x.sell); cs.forEach(x=>x.sell = on); }
+  else if (cs[i]) cs[i].sell = !cs[i].sell;
+  setCopies(c, cs); save(); render();
 }
 const folderById = id => (state.folders || []).find(f=>f.id===id) || null;
 const folderOf = c => { if (!c) return null; const x = copiesOf(c, true).find(k=>k.folderId && folderById(k.folderId)); return x ? folderById(x.folderId) : null; };
@@ -1579,7 +1597,7 @@ function folderStats(fid){
   for (const c of state.cards){
     const p = eff(c,'p7') || 0;
     for (const x of copiesOf(c)){
-      const ok = fid==='__none' ? !(x.folderId && folderById(x.folderId)) : fid ? x.folderId===fid : true;
+      const ok = fid==='__sell' ? x.sell : fid==='__none' ? !(x.folderId && folderById(x.folderId)) : fid ? x.folderId===fid : true;
       if (ok) { n++; v7 += p; if (x.page) pages.push(Number(x.page)); }
     }
   }
@@ -1588,7 +1606,7 @@ function folderStats(fid){
 function fillFolderSelects(){
   const fs = [...state.folders].sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true}));
   const sel = $('fFolder'), cur = sel.value;
-  sel.innerHTML = '<option value="">Alle Orte</option>' + fs.map(f=>`<option value="${esc(f.id)}">${esc(folderIcon(f)+' '+f.name)}</option>`).join('') + '<option value="__none">Ohne Ort</option>';
+  sel.innerHTML = '<option value="">Alle Orte</option>' + fs.map(f=>`<option value="${esc(f.id)}">${esc(folderIcon(f)+' '+f.name)}</option>`).join('') + '<option value="__none">Ohne Ort</option><option value="__sell">🏷️ Verkaufsordner</option>';
   sel.value = [...sel.options].some(o=>o.value===cur) ? cur : '';
   const d = $('defFolder');
   d.innerHTML = '<option value="">– kein Ort –</option>' + fs.map(f=>`<option value="${esc(f.id)}">${esc(folderIcon(f)+' '+f.name)}</option>`).join('');
@@ -1618,6 +1636,7 @@ function renderFolders(){
   $('folderStrip').innerHTML =
     card('', '🗃️', 'var(--surface)', 'Alle Karten', 'gesamte Sammlung', all, false) +
     fs.map(f=>card(f.id, folderIcon(f), FCOLORS[(f.color ?? 0) % FCOLORS.length], f.name, [f.type, f.note].filter(Boolean).join(' · '), folderStats(f.id), true)).join('') +
+    card('__sell', '🏷️', 'var(--sell-soft)', 'Verkaufsordner', 'zum Verkauf vorgemerkt', folderStats('__sell'), false).replace(' data-drop-fid="__sell"', '') +
     (none.n && state.folders.length ? card('__none', '❔', 'var(--surface)', 'Ohne Ort', 'noch nicht einsortiert', none, false) : '') +
     (state.folders.length ? '' : `<button class="fcard add" id="btnNewFolder2"><b>＋ Ersten Ordner anlegen</b><span>z. B. „Ordner 1“, „Box Holos“ oder „Deck“</span></button>`);
 }
@@ -2038,7 +2057,7 @@ function salePrice(c){
 function saleItems(){
   const s = sale(), out = [];
   for (const c of state.cards){
-    const n = copiesOf(c).filter(x=>{ const f = x.folderId && folderById(x.folderId) ? x.folderId : '__none'; return !s.folders || s.folders.includes(f); }).length;
+    const n = copiesOf(c).filter(x=>{ const f = x.folderId && folderById(x.folderId) ? x.folderId : '__none'; return s.onlySell ? x.sell : (!s.folders || s.folders.includes(f)); }).length;
     if (n > 0) out.push({c, n, price: salePrice(c)});
   }
   return out;
@@ -2168,6 +2187,8 @@ function saleDialog(){
     ${ck('slMarket','Marktpreis zum Vergleich zeigen', s.showMarket)}
     <div class="hint" style="margin:0">Ein eigener Preis an der Karte gilt unverändert. Bei „Keine Preise zeigen“ steht überall „Preis verhandelbar“.</div>
     <h4>Was steht zum Verkauf</h4>
+    ${ck('slOnlySell',`Nur Karten aus dem Verkaufsordner 🏷️ <span class="muted">(${folderStats('__sell').n})</span>`, s.onlySell)}
+    <div class="hint" style="margin:0 0 6px">Ist das angehakt, zählt die Auswahl der Orte darunter nicht.</div>
     ${fs.map(f=>`<label class="ck"><input type="checkbox" data-sf="${esc(f.id)}"${fOn(f.id)?' checked':''}> ${esc(folderIcon(f) + ' ' + f.name)} <span class="muted">(${folderStats(f.id).n})</span></label>`).join('')}
     <label class="ck"><input type="checkbox" data-sf="__none"${fOn('__none')?' checked':''}> Karten ohne Ort <span class="muted">(${folderStats('__none').n})</span></label>
     <h4>Anzeige &amp; Schutz</h4>
@@ -2185,7 +2206,7 @@ function saleDialog(){
   const read = ()=>{
     const boxes = [...$('mBody').querySelectorAll('[data-sf]')];
     Object.assign(sale(), {src: $('slSrc').value, adj: parseFloat($('slAdj').value) || 0, round: parseFloat($('slRound').value) || 0, min: parseFloat($('slMin').value) || 0,
-      showMarket: $('slMarket').checked, showCond: $('slCond').checked, wish: $('slWish').checked, awake: $('slAwake').checked, reset: $('slReset').checked, pin: $('slPin').value.trim(),
+      showMarket: $('slMarket').checked, showCond: $('slCond').checked, wish: $('slWish').checked, onlySell: $('slOnlySell').checked, awake: $('slAwake').checked, reset: $('slReset').checked, pin: $('slPin').value.trim(),
       folders: boxes.every(b=>b.checked) ? null : boxes.filter(b=>b.checked).map(b=>b.dataset.sf)});
     save();
   };
@@ -2500,6 +2521,11 @@ function editDialog(uid_){
   };
 }
 $('tbody').addEventListener('click', e=>{ if (e.target.dataset.edit) editDialog(e.target.closest('tr').dataset.uid); });
+$('tbody').addEventListener('click', e=>{
+  if (!e.target.dataset.sell) return;
+  const c = state.cards.find(x=>x.uid===e.target.closest('tr').dataset.uid); if (!c) return;
+  const cs = copiesOf(c, true), on = !cs.some(x=>x.sell); cs.forEach(x=>x.sell = on); setCopies(c, cs); save(); render();
+});
 
 // ---------- Start ----------
 render();
