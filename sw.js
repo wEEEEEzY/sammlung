@@ -1,5 +1,5 @@
 // Offline-Unterstützung: App-Dateien und angesehene Kartenbilder bleiben gespeichert.
-const APP = 'sammlung-app-v11';
+const APP = 'sammlung-app-v12';
 const IMG = 'sammlung-bilder-v1';
 const API = 'sammlung-daten-v1';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
