@@ -1,5 +1,5 @@
 // Offline-Unterstützung: App-Dateien und angesehene Kartenbilder bleiben gespeichert.
-const APP = 'sammlung-app-v16';
+const APP = 'sammlung-app-v17';
 const IMG = 'sammlung-bilder-v1';
 const API = 'sammlung-daten-v1';
 const SHARE = 'sammlung-geteilt';

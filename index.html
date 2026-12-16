@@ -398,6 +398,10 @@
   .pairmsg{min-height:20px;font-size:13.5px;color:var(--muted)}
   .pairbar{height:8px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:10px}
   .pairbar i{display:block;height:100%;width:0;background:var(--blue);transition:width .15s}
+  .edhead{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+  .edhead img{width:64px;border-radius:6px;flex:none}
+  .edhead div{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .edhead b{font-size:16px} .edhead .muted{font-size:12.5px}
   /* Großansicht */
   #lb{position:fixed;inset:0;background:rgba(8,9,12,.86);display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;z-index:60;cursor:zoom-out;padding:20px}
   #lb.open{display:flex}
@@ -911,7 +915,7 @@ function render(){
   fillFolderSelects();
   const f = $('filter').value.trim().toLowerCase();
   const fs = $('fSet').value, fl = $('fLang').value, fc = $('fCond').value, ff = $('fFolder').value;
-  let list = state.cards.filter(c => (!f || (c.name+' '+c.set+' '+c.number+' '+locText(c)).toLowerCase().includes(f)) && (!ff || (ff==='__none' ? !folderOf(c) : copiesOf(c, true).some(x=>x.folderId===ff)))
+  let list = state.cards.filter(c => (!f || (c.name+' '+c.set+' '+c.number+' '+locText(c)+' '+(c.note||'')).toLowerCase().includes(f)) && (!ff || (ff==='__none' ? !folderOf(c) : copiesOf(c, true).some(x=>x.folderId===ff)))
     && (!fs || c.set===fs) && (!fl || c.lang===fl) && (!fc || c.cond===fc));
   const {key, dir} = state.sort;
   list.sort((a,b)=>{
@@ -940,7 +944,7 @@ function render(){
       <td class="num">${pf(c.p7)}</td><td class="num">${pf(c.p30)}</td>
       <td class="num"><input class="mp" data-f="manualPrice" placeholder="–" value="${c.manualPrice!=null?esc(String(c.manualPrice).replace('.',',')):''}"></td>
       <td class="num"><b>${eff(c,'p7')!=null?eur.format(val(c,'p7')):'–'}</b></td><td class="num"><b>${eff(c,'p30')!=null?eur.format(val(c,'p30')):'–'}</b></td>
-      <td style="white-space:nowrap">${state.sort.key==='order'?`<button class="icon" data-mv="-1" title="Nach oben">↑</button><button class="icon" data-mv="1" title="Nach unten">↓</button>`:''}<button class="icon del" data-del="1" title="Entfernen">✕</button></td></tr>`;
+      <td style="white-space:nowrap">${state.sort.key==='order'?`<button class="icon" data-mv="-1" title="Nach oben">↑</button><button class="icon" data-mv="1" title="Nach unten">↓</button>`:''}<button class="icon" data-edit="1" title="Bearbeiten">✎</button><button class="icon del" data-del="1" title="Entfernen">✕</button></td></tr>`;
   }).join('') : `<tr><td colspan="16">${emptyHtml()}</td></tr>`;
   renderGrid(list);
   renderFolders();
@@ -1398,11 +1402,11 @@ function renderGrid(list){
       <div class="s">${esc(c.set)} · ${esc(c.number)}${c.variant==='reverse'?' · Reverse':''}</div>
       <button class="chip${f?'':' none'}" data-loc="1" title="Ort dieses Exemplars ändern">${f?esc(folderIcon(f)+' '+copyLoc(x)):'📁 Ort festlegen'}</button>
       <div class="prices">
-        <div><span>Ø 7 Tage</span><b>${pf(eff(c,'p7'))}</b></div>
-        <div><span>Ø 30 Tage</span><b>${pf(eff(c,'p30'))}</b></div>
+        ${hasOwn(c) ? `<div style="grid-column:1/-1"><span>Eigener Preis</span><b>${pf(Number(c.manualPrice))}</b></div>` : `<div><span>Ø 7 Tage</span><b>${pf(eff(c,'p7'))}</b></div>
+        <div><span>Ø 30 Tage</span><b>${pf(eff(c,'p30'))}</b></div>`}
       </div>
       <div class="ctr">
-        <button class="icon dup" data-dup="1" title="Noch ein Exemplar hinzufügen">＋1</button>
+        <span><button class="icon dup" data-dup="1" title="Noch ein Exemplar hinzufügen">＋1</button><button class="icon" data-edit="1" title="Karte bearbeiten: Zustand, Sprache, eigener Preis …">✎</button></span>
         <span>${state.sort.key==='order'?`<button class="icon" data-mv="-1" title="Nach vorn">←</button><button class="icon" data-mv="1" title="Nach hinten">→</button>`:''}<button class="icon del" data-del="1" title="${n>1?'Dieses Exemplar entfernen':'Karte entfernen'}">✕</button></span>
       </div>
     </div>`;
@@ -1420,6 +1424,7 @@ $('grid').addEventListener('click', e=>{
   const t = e.target;
   if (t.dataset.zoomCard) { openLb(t.src, `${c.name} · ${c.set} · ${c.number}${n>1?` · Exemplar ${i+1}/${n}`:''} · Ø7 ${pf(eff(c,'p7'))} · Ø30 ${pf(eff(c,'p30'))}`); return; }
   if (t.dataset.photo) { photoFor = c.uid; $('photoInput').click(); return; }
+  if (t.dataset.edit) { editDialog(c.uid); return; }
   if (t.closest('[data-loc]')) { locationDialog([c.uid], null, i); return; }
   if (t.dataset.sel) { t.checked ? selected.add(c.uid) : selected.delete(c.uid); updateBulk(); return; }
   if (t.dataset.dup) {
@@ -2401,6 +2406,52 @@ async function sendDialog(){
 }
 $('btnRecv').onclick = receiveDialog;
 $('btnSend').onclick = sendDialog;
+
+// ---------- Karte bearbeiten ----------
+function editDialog(uid_){
+  const c = state.cards.find(x=>x.uid === uid_); if (!c) return;
+  const opts = (arr, cur) => [...new Set([...arr, cur].filter(Boolean))].map(o=>`<option${o === cur ? ' selected' : ''}>${esc(o)}</option>`).join('');
+  const numv = v => v == null || v === '' ? '' : String(v).replace('.', ',');
+  openModal('Karte bearbeiten', `
+    <div class="edhead">${imgTag(c.image, c.name, c.set, c.number, '')}<div><b>${esc(c.name)}</b><span class="muted">${esc(c.set)} · ${esc(c.number)}</span>
+      <span class="muted">Cardmarket: Ø 7 Tage ${pf(c.p7)} · Ø 30 Tage ${pf(c.p30)}</span></div></div>
+    <div class="two">
+      <label class="field">Zustand<select id="edCond">${opts(CONDS, c.cond)}</select></label>
+      <label class="field">Sprache<select id="edLang">${opts(LANGS, c.lang)}</select></label>
+      <label class="field">Anzahl<input id="edQty" type="number" min="0" step="1" value="${esc(c.qty)}"></label>
+      ${c.id ? `<label class="field">Variante<select id="edVar"><option value="normal"${c.variant === 'normal' ? ' selected' : ''}>Normal / Holo</option><option value="reverse"${c.variant === 'reverse' ? ' selected' : ''}>Reverse Holo</option></select></label>` : '<span></span>'}
+      <label class="field">Eigener Preis in €<input id="edOwn" inputmode="decimal" placeholder="leer = Cardmarket" value="${esc(numv(c.manualPrice))}"></label>
+      <label class="field">Kaufpreis in €<input id="edBuy" inputmode="decimal" placeholder="pro Karte" value="${esc(numv(c.buyPrice))}"></label>
+    </div>
+    <label class="field">Notiz<input id="edNote" maxlength="200" placeholder="z. B. gegradet PSA 9, leichter Knick" value="${esc(c.note || '')}"></label>
+    <details style="margin:-2px 0 10px"><summary style="cursor:pointer;color:var(--blue);font-size:13.5px">Name, Kollektion und Nummer ändern</summary>
+      <label class="field" style="margin-top:8px">Name<input id="edName" value="${esc(c.name)}"></label>
+      <div class="two"><label class="field">Kollektion<input id="edSet" value="${esc(c.set)}"></label><label class="field">Nummer<input id="edNr" value="${esc(c.number)}"></label></div></details>
+    <div class="row"><button class="ghost" id="edLoc">📁 Ort ändern…</button><button class="ghost" id="edPhoto">📷 Eigenes Foto…</button></div>`,
+    `<button class="danger-btn left" id="edDel">Karte löschen</button><button class="ghost" data-close="1">Abbrechen</button><button class="primary" id="edSave">Speichern</button>`);
+  const num = id => { const v = $(id).value.trim(); if (v === '') return null; const n = parseFloat(v.replace(',', '.')); return isFinite(n) && n >= 0 ? n : null; };
+  const apply = ()=>{
+    const oldVar = c.variant;
+    c.cond = $('edCond').value; c.lang = $('edLang').value;
+    c.qty = Math.max(0, parseInt($('edQty').value) || 0);
+    if (c.more) { c.more = c.more.slice(0, Math.max(0, c.qty - 1)); if (!c.more.length) delete c.more; }
+    if ($('edVar')) c.variant = $('edVar').value;
+    c.manualPrice = num('edOwn');
+    const b = num('edBuy'); if (b == null) delete c.buyPrice; else c.buyPrice = b;
+    const note = $('edNote').value.trim(); if (note) c.note = note; else delete c.note;
+    c.name = $('edName').value.trim() || c.name; c.set = $('edSet').value.trim(); c.number = $('edNr').value.trim();
+    save();
+    return oldVar !== c.variant;
+  };
+  $('edSave').onclick = ()=>{ const varChanged = apply(); closeModal(); render(); status(`„${c.name}“ gespeichert.`); if (varChanged && c.id && navigator.onLine) updatePrices([c.id]); };
+  $('edLoc').onclick = ()=>{ apply(); render(); locationDialog([c.uid]); };
+  $('edPhoto').onclick = ()=>{ apply(); closeModal(); render(); photoFor = c.uid; $('photoInput').click(); };
+  $('edDel').onclick = e=>{
+    if (!e.target.dataset.sure) { e.target.dataset.sure = '1'; e.target.textContent = 'Wirklich löschen?'; return; }
+    state.cards = state.cards.filter(x=>x !== c); selected.delete(c.uid); save(); closeModal(); render(); status(`„${c.name}“ gelöscht.`);
+  };
+}
+$('tbody').addEventListener('click', e=>{ if (e.target.dataset.edit) editDialog(e.target.closest('tr').dataset.uid); });
 
 // ---------- Start ----------
 render();
