@@ -2984,12 +2984,13 @@ function pickPrice(cm, variant) {
   if (variant === "reverse") return { p7: (_a = p.reverseHoloAvg7) != null ? _a : null, p30: (_b = p.reverseHoloAvg30) != null ? _b : null };
   return { p7: (_c = p.avg7) != null ? _c : null, p30: (_d = p.avg30) != null ? _d : null };
 }
-async function getJson(url) {
+async function getJson(url, tries, timeout) {
+  tries = tries || 3;
   if (!navigator.onLine) throw new Error("offline");
   let last;
-  for (let a = 0; a < 3; a++) {
+  for (let a = 0; a < tries; a++) {
     const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 15e3);
+    const t = setTimeout(() => ctl.abort(), timeout || 15e3);
     try {
       const r = await fetch(url, { signal: ctl.signal });
       clearTimeout(t);
@@ -3005,13 +3006,31 @@ async function getJson(url) {
       if (e.final) throw e;
       last = e.name === "AbortError" ? new Error("Zeitüberschreitung") : e;
     }
-    await new Promise((r) => setTimeout(r, 700 * (a + 1)));
+    if (a < tries - 1) await new Promise((r) => setTimeout(r, 700 * (a + 1)));
   }
   throw last;
 }
-async function api(params) {
-  return (await getJson(API + "?" + new URLSearchParams(params))).data || [];
+let ptcgDownUntil = 0;
+async function api(params, force) {
+  if (!force && Date.now() < ptcgDownUntil) throw new Error("pokemontcg.io pausiert");
+  try {
+    const r = (await getJson(API + "?" + new URLSearchParams(params), 1, 6e3)).data || [];
+    ptcgDownUntil = 0;
+    return r;
+  } catch (e) {
+    if (!e.final) ptcgDownUntil = Date.now() + 10 * 60 * 1e3;
+    throw e;
+  }
 }
+const tcgMemo = {};
+function tcgMemoGet(path) {
+  return tcgMemo[path] || (tcgMemo[path] = tcg(path).catch((e) => {
+    delete tcgMemo[path];
+    throw e;
+  }));
+}
+const tcgSet = (lang, id) => tcgMemoGet(`/${lang}/sets/${encodeURIComponent(id)}`);
+const tcgCard = (lang, id) => tcgMemoGet(`/${lang}/cards/${encodeURIComponent(id)}`);
 function pickTcg(pricing, variant) {
   var _a, _b, _c, _d;
   const p = pricing && pricing.cardmarket;
@@ -3160,7 +3179,7 @@ async function numberSearch(lang, num, total) {
   const norm = (x) => String(x).toLowerCase().replace(/^0+(?=.)/, "");
   const sets = setCache[lang].filter((st) => st.cardCount && (st.cardCount.official == total || st.cardCount.total == total));
   if (!sets.length) return [];
-  const full = await pool(sets.slice(-20), 6, (st) => tcg(`/${lang}/sets/${encodeURIComponent(st.id)}`));
+  const full = await pool(sets.slice(-20), 10, (st) => tcgSet(lang, st.id));
   const hits = [];
   const find = (n) => full.forEach((st) => {
     (st && st.cards || []).forEach((c) => {
@@ -3172,22 +3191,39 @@ async function numberSearch(lang, num, total) {
   return hits.reverse();
 }
 async function showMore() {
-  const next = briefs.slice(shown, shown + PAGE);
+  const arr = lastResults, lang0 = searchLang, next = briefs.slice(shown, shown + PAGE);
   const btn = $("btnMore");
   if (btn) {
     btn.disabled = true;
     btn.textContent = "Lädt…";
   }
-  if (!shown) $("results").innerHTML = '<span class="muted">Lade Details…</span>';
-  const details = await pool(next, 6, (b) => b._src === "ptcg" ? b : tcg(`/${b._lang || searchLang}/cards/${encodeURIComponent(b.id)}`).then((d) => ({ ...d, _lang: b._lang })));
-  const cards = next.map((b, k) => details[k] || b);
-  const imgs = await pool(cards, 6, (c) => c._src === "ptcg" ? c._img : resolveImage(c));
-  cards.forEach((c, k) => {
-    c._img = imgs[k] || "";
-    lastResults.push(c);
-  });
+  if (!shown) $("results").innerHTML = '<span class="muted">Lade Karten…</span>';
+  const start = arr.length;
+  next.forEach((b) => arr.push(b._src === "ptcg" ? Object.assign({}, b, { _loaded: true }) : Object.assign({}, b, { _img: tcgImg(b) })));
   shown += next.length;
   renderResults();
+  let timer = 0;
+  const later = () => {
+    if (timer) return;
+    timer = setTimeout(() => {
+      timer = 0;
+      if (arr === lastResults) renderResults();
+    }, 150);
+  };
+  await pool(next, 8, async (b, k) => {
+    if (b._src === "ptcg") return;
+    const cur = arr[start + k];
+    const d = await tcgCard(b._lang || lang0, b.id).catch(() => null);
+    if (arr !== lastResults) return;
+    if (d) Object.assign(cur, d, { _lang: b._lang });
+    cur._img = await resolveImage(cur) || cur._img;
+    cur._loaded = true;
+    later();
+  });
+  if (arr === lastResults) {
+    clearTimeout(timer);
+    renderResults();
+  }
 }
 const ownedQty = (id) => state.cards.filter((x) => x.id === id).reduce((s, x) => s + (Number(x.qty) || 0), 0);
 function renderResults() {
@@ -3203,8 +3239,8 @@ function renderResults() {
       <div><b>${esc(c.name)}</b></div>
       <div class="muted">${esc(((_e = c.set) == null ? void 0 : _e.name) || "")} · ${esc(nr)}</div>
       ${have ? `<div class="badge">✓ In Sammlung: ${have}×</div>` : ""}
-      <div>${pr.p7 != null || pr.p30 != null ? `Ø7: ${pf(pr.p7)}<br>Ø30: ${pf(pr.p30)}` : '<span class="muted">kein Cardmarket-Preis</span>'}</div>
-      <button data-add="${i}">${have ? "+1 hinzufügen" : "Hinzufügen"}</button></div>`;
+      <div>${!c._loaded ? '<span class="muted">Preis lädt…</span>' : pr.p7 != null || pr.p30 != null ? `Ø7: ${pf(pr.p7)}<br>Ø30: ${pf(pr.p30)}` : '<span class="muted">kein Cardmarket-Preis</span>'}</div>
+      <button data-add="${i}"${c._loaded ? "" : " disabled"}>${have ? "+1 hinzufügen" : "Hinzufügen"}</button></div>`;
   }).join("") + (shown < briefs.length ? `<div style="grid-column:1/-1;text-align:center"><button class="ghost" id="btnMore">Mehr anzeigen (${briefs.length - shown} weitere)</button></div>` : "");
 }
 $("results").addEventListener("click", (e) => {
@@ -3763,7 +3799,32 @@ $("tbody").addEventListener("click", (e) => {
 let setsList = null;
 async function loadSets() {
   if (setsList && setsList.length) return setsList;
-  const [de, en, ja] = await Promise.all([tcg("/de/sets").catch(() => []), tcg("/en/sets").catch(() => []), tcg("/ja/sets").catch(() => [])]);
+  const SETS_KEY = "pokemon-sammlung-sets-v1";
+  const slim = (l) => (Array.isArray(l) ? l : []).filter((x) => x && x.id).map((x) => ({ id: x.id, name: x.name, cardCount: x.cardCount ? { official: x.cardCount.official, total: x.cardCount.total } : void 0 }));
+  let cached = null;
+  try {
+    cached = JSON.parse(localStorage.getItem(SETS_KEY));
+  } catch (e) {
+  }
+  if (!cached || !cached.de || !cached.en || !cached.ja) cached = null;
+  let de, en, ja;
+  if (cached && Date.now() - cached.t < 12 * 36e5) {
+    de = cached.de;
+    en = cached.en;
+    ja = cached.ja;
+  } else {
+    [de, en, ja] = (await Promise.all(["de", "en", "ja"].map((l) => tcg(`/${l}/sets`).catch(() => [])))).map(slim);
+    if (de.length && en.length && ja.length) {
+      try {
+        localStorage.setItem(SETS_KEY, JSON.stringify({ t: Date.now(), de, en, ja }));
+      } catch (e) {
+      }
+    } else if (cached) {
+      if (!de.length) de = cached.de;
+      if (!en.length) en = cached.en;
+      if (!ja.length) ja = cached.ja;
+    }
+  }
   const byId = /* @__PURE__ */ new Map();
   (en || []).forEach((x) => byId.set(x.id, { ...x, enName: x.name, langs: ["en"] }));
   (de || []).forEach((x) => {
@@ -3820,8 +3881,11 @@ async function setSearch() {
     const norm = (x) => String(x).toLowerCase().replace(/^0+(?=.)/, "");
     briefs = [];
     let fromPtcg = 0;
-    for (const st of cands) {
-      const versions = await pool(st.langs, 2, (lang) => tcg(`/${lang}/sets/${encodeURIComponent(st.id)}`).then((r) => ({ lang, r })));
+    const per = await pool(cands, 3, async (st) => {
+      const [versions, extra] = await Promise.all([
+        pool(st.langs, 2, (lang) => tcgSet(lang, st.id).then((r) => ({ lang, r }))),
+        ptcgSetCards(st, num)
+      ]);
       const seen = /* @__PURE__ */ new Map();
       versions.forEach((v) => {
         if (!v || !v.r) return;
@@ -3829,20 +3893,25 @@ async function setSearch() {
           if (!seen.has(c.id)) seen.set(c.id, { ...c, _lang: v.lang });
         });
       });
-      let cards = [...seen.values()];
-      const extra = await ptcgSetCards(st, num);
+      let cards = [...seen.values()], add = 0;
       const have = new Set(cards.map((c) => norm(c.localId)));
       extra.forEach((c) => {
         if (!have.has(norm(c.localId))) {
           cards.push(c);
           have.add(norm(c.localId));
-          fromPtcg++;
+          add++;
         }
       });
       if (num) cards = cards.filter((c) => norm(c.localId) === norm(num));
-      cards.sort((a, b) => String(a.localId).localeCompare(String(b.localId), "de", { numeric: true }));
-      briefs.push(...cards);
-    }
+      cards.sort((a2, b2) => String(a2.localId).localeCompare(String(b2.localId), "de", { numeric: true }));
+      return { cards, add };
+    });
+    per.forEach((p) => {
+      if (p) {
+        briefs.push(...p.cards);
+        fromPtcg += p.add;
+      }
+    });
     searchLang = cands[0].langs[0];
     if (!briefs.length) {
       $("results").innerHTML = `<span class="muted">Karte ${esc(num)} ist in „${esc(cands[0].name)}“ in keiner der Kartendatenbanken (TCGdex, pokemontcg.io) erfasst – vermutlich ganz neu. Bitte manuell eintragen.</span>`;
@@ -5457,7 +5526,7 @@ async function selfCheck() {
     }],
     ["Ersatzdatenbank (pokemontcg.io, optional)", async () => {
       try {
-        const r = await api({ q: "name:pikachu", pageSize: 1, select: "id" });
+        const r = await api({ q: "name:pikachu", pageSize: 1, select: "id" }, true);
         return [r.length > 0, "erreichbar"];
       } catch (e) {
         return [null, "Gerade nicht erreichbar (" + e.message + "). Das liegt an deren Server. Die App läuft ohne sie weiter, nur einzelne fehlende Karten oder Bilder können dann nicht ergänzt werden."];
@@ -6311,6 +6380,8 @@ $("tbody").addEventListener("click", (e) => {
 });
 render();
 takeSharedBackup();
+if (navigator.onLine) setTimeout(() => loadSets().catch(() => {
+}), 2500);
 if (sale().active) enterSale(false);
 const needsMigration = state.cards.some((c) => c.id && !("p7" in c));
 if (navigator.onLine && state.cards.some((c) => c.id) && (needsMigration || !state.lastUpdate || Date.now() - state.lastUpdate > DAY)) updatePrices();
