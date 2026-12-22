@@ -1,4 +1,4 @@
-const APP = "sammlung-app-v23";
+const APP = "sammlung-app-v24";
 const IMG = "sammlung-bilder-v1";
 const API = "sammlung-daten-v1";
 const SHARE = "sammlung-geteilt";
